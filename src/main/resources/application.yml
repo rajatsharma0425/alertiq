@@ -1,0 +1,21 @@
+spring:
+    application:
+        name: alertiq
+
+    datasource:
+        url: jdbc:postgresql://localhost:5432/alertiq
+        username: alertiq
+        password: alertiq
+
+    jpa:
+        hibernate:
+            ddl-auto: validate      # Flyway creates tables; Hibernate only checks that entities match them
+        open-in-view: false 
+
+    kafka:
+        bootstrap-servers: localhost:9092
+
+    data:
+        redis:
+            host: localhost
+            port: 6379
