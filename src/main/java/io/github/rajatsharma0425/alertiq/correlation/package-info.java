@@ -1,24 +1,30 @@
 /**
- * Correlation: ...one line: what is this package's job?...
+ * Correlation: groups alerts from Kafka into incidents.
  *
  * <p>Owns:
  * <ul>
- *   <li>Q1. Where do alerts come from? Which Kafka topic does it read?</li>
- *   <li>Q2. What does it do with each alert? (Think: the time window and the fingerprint
- *       from your brief.)</li>
- *   <li>Q3. Which database tables does it write to? Is it the only package allowed to
- *       write them?</li>
- *   <li>Q4. Kafka redelivery. You already decided this: write your option B in one line.</li>
- *   <li>Q5. Two consumers handling alerts with the same fingerprint at the same moment.
- *       What must never happen, and which two mechanisms from your brief prevent it?</li>
- *   <li>Q6. After an incident is created, who needs to know, and how does correlation
- *       tell them?</li>
+ *   <li>Consumes alerts from the Kafka topic {@code alerts.raw}.</li>
+ *   <li>Attaches each alert to the open incident with the same fingerprint within a
+ *       time window, or creates a new incident if there is none.</li>
+ *   <li>Writes the incident and alert tables; it is the only package that does.</li>
+ *   <li>Processes each alert once even when Kafka redelivers it: the alert is saved with
+ *       a unique alert ID in the same transaction as the incident update, so a duplicate
+ *       fails the insert and is skipped (idempotent consumer).</li>
+ *   <li>Never creates two open incidents for the same fingerprint, even with parallel
+ *       consumers: a unique constraint stops duplicate creation (the loser retries and
+ *       joins the existing incident), and {@code @Version} optimistic locking stops
+ *       lost updates to the same incident.</li>
+ *   <li>Publishes incident events to the Kafka topic {@code incidents.events}, so
+ *       notification and analysis run independently and their failures never block
+ *       correlation.</li>
  * </ul>
  *
  * <p>Must not:
  * <ul>
- *   <li>Q7. Should correlation call Slack/email, or the LLM, directly? Why not?</li>
- *   <li>Q8. Should correlation accept HTTP requests from monitored services?</li>
+ *   <li>Call Slack, email or the LLM. They are slow and can be down; waiting on them
+ *       would make correlation fall behind while alerts pile up in Kafka.</li>
+ *   <li>Accept HTTP requests from monitored services; alerts arrive only through
+ *       {@code ingestion} and Kafka.</li>
  * </ul>
  */
 package io.github.rajatsharma0425.alertiq.correlation;
