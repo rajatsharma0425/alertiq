@@ -17,6 +17,9 @@
  *   <li>Publishes incident events to the Kafka topic {@code incidents.events}, so
  *       notification and analysis run independently and their failures never block
  *       correlation.</li>
+ *   <li>Owns the incident lifecycle: people acknowledge and resolve incidents through
+ *       correlation's API (authenticated with JWT), so every incident write passes the
+ *       same version and constraint checks.</li>
  * </ul>
  *
  * <p>Must not:
