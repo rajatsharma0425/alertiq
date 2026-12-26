@@ -19,3 +19,10 @@ spring:
         redis:
             host: localhost
             port: 6379
+
+
+alertiq:
+    kafka:
+        alerts-raw:
+            partitions: 24
+            replicas: 1
