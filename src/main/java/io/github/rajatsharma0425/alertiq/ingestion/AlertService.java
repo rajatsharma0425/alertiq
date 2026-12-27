@@ -2,7 +2,6 @@ package io.github.rajatsharma0425.alertiq.ingestion;
 
 import io.github.rajatsharma0425.alertiq.common.AlertEvent;
 import io.github.rajatsharma0425.alertiq.common.BadRequestException;
-
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -14,7 +13,6 @@ import java.util.HexFormat;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
-
 import org.springframework.stereotype.Service;
 
 @Service
@@ -31,8 +29,7 @@ class AlertService {
         this.clock = clock;
     }
 
-    private void checkOccurredAt(Instant occurredAt){
-        Instant now = clock.instant();
+    private void checkOccurredAt(Instant occurredAt, Instant now){
         if(occurredAt.isAfter(now.plus(MAX_FUTURE))){
             throw new BadRequestException("occurredAt must be at most 1 minute in the future");
         }
@@ -40,6 +37,34 @@ class AlertService {
             throw new BadRequestException("occurredAt must be at most 24 hours in the past");
         }
 
+    }
+
+    public AlertEvent accept(AlertRequest request, String source) {
+        Instant receivedAt = clock.instant();
+        checkOccurredAt(request.occurredAt(), receivedAt);
+        checkLabels(request.labels());
+
+        
+        String alertName = request.alertName().trim();
+        String severity = request.severity().toUpperCase(Locale.ROOT);
+
+        Map<String, String> labels = new HashMap<>(request.labels());
+        String env = labels.get("env").trim().toLowerCase(Locale.ROOT);
+        labels.put("env", env);
+
+        String fingerprint = fingerprint(source, alertName, env);
+
+        return new AlertEvent(
+            UUID.randomUUID(),
+            source,
+            fingerprint,
+            alertName,
+            severity,
+            truncateMessage(request.message()),
+            Map.copyOf(labels),
+            request.occurredAt(),
+            receivedAt);
+        
     }
 
     private void checkLabels(Map<String, String> labels) {
@@ -57,30 +82,6 @@ class AlertService {
                 + TRUNCATION_MARKER;
     }
 
-    public AlertEvent accept(AlertRequest request, String source) {
-        checkOccurredAt(request.occurredAt());
-        checkLabels(request.labels());
-
-        String severity = request.severity().toUpperCase(Locale.ROOT);
-
-        Map<String, String> labels = new HashMap<>(request.labels());
-        String env = labels.get("env").trim().toLowerCase(Locale.ROOT);
-        labels.put("env", env);
-
-        String fingerprint = fingerprint(source, request.alertName(), env);
-
-        return new AlertEvent(
-            UUID.randomUUID(),
-            source,
-            fingerprint,
-            request.alertName(),
-            severity,
-            truncateMessage(request.message()),
-            Map.copyOf(labels),
-            request.occurredAt());
-        
-    }
-
     private static String fingerprint(String source, String alertName, String env){
         String input = lengthPrefixed(source) + lengthPrefixed(alertName) + lengthPrefixed(env);
         try {
@@ -93,8 +94,9 @@ class AlertService {
     }
 
     private static String lengthPrefixed(String value) {
-    return value.length() + ":" + value;
-}
+        return value.length() + ":" + value;
+        
+    }
 }
     
 
