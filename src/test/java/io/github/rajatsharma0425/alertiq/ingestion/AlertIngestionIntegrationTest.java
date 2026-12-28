@@ -11,7 +11,6 @@ import io.github.rajatsharma0425.alertiq.TestcontainersConfiguration;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -49,7 +48,7 @@ class AlertIngestionIntegrationTest {
         reader.close();
     }
 
-    private String validAlertJson(){
+    private String validAlertJson(Instant occurredAt){
         return """
             {"alertName": "DbConnectionTimeout",
                   "severity": "critical",
@@ -57,14 +56,14 @@ class AlertIngestionIntegrationTest {
                   "labels": { "env": "Prod", "host": "pay-7f9c" },
                   "occurredAt": "%s"
         }
-        """.formatted(Instant.now());
+        """.formatted(occurredAt);
     }
 
     private String postValidAlert(Instant occurredAt) throws Exception {
         String response = mockMvc.perform(post("/api/v1/alerts")
                         .contentType(MediaType.APPLICATION_JSON)
                         .header("X-Source", "payment-service")
-                        .content(validAlertJson()))
+                        .content(validAlertJson(occurredAt)))
                         .andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.alertId").exists())
                 .andReturn()
@@ -84,7 +83,7 @@ class AlertIngestionIntegrationTest {
 
     @Test
     void publishesNormalisedEventToKafka() throws Exception {
-        Instant occurredAt = Instant.now().truncatedTo(ChronoUnit.MILLIS);
+        Instant occurredAt = Instant.now();
 
         String alertId = postValidAlert(occurredAt);
 
@@ -92,8 +91,6 @@ class AlertIngestionIntegrationTest {
                 .await(r -> r.value().contains(alertId), Duration.ofSeconds(15))
                 .orElseThrow(() -> new AssertionError("No message with alertId " + alertId));
         DocumentContext json = JsonPath.parse(record.value());
-        System.out.println("sent     : " + occurredAt);
-        System.out.println("on topic : " + json.read("$.occurredAt", String.class));
         assertThat(json.read("$.alertId", String.class)).isEqualTo(alertId);
         assertThat(record.key()).isEqualTo(json.read("$.fingerprint", String.class));
         assertThat(record.key()).matches("[0-9a-f]{64}");
