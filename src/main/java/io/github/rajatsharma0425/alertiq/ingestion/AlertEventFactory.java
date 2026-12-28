@@ -13,10 +13,11 @@ import java.util.HexFormat;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
-import org.springframework.stereotype.Service;
+import org.springframework.stereotype.Component;
 
-@Service
-class AlertService {
+
+@Component
+class AlertEventFactory {
 
     private static final Duration MAX_FUTURE = Duration.ofMinutes(1);
     private static final Duration MAX_PAST = Duration.ofHours(24);
@@ -25,21 +26,11 @@ class AlertService {
 
     private final Clock clock;
     
-    AlertService(Clock clock){
+    AlertEventFactory(Clock clock){
         this.clock = clock;
     }
 
-    private void checkOccurredAt(Instant occurredAt, Instant now){
-        if(occurredAt.isAfter(now.plus(MAX_FUTURE))){
-            throw new BadRequestException("occurredAt must be at most 1 minute in the future");
-        }
-        if (occurredAt.isBefore(now.minus(MAX_PAST))) {
-            throw new BadRequestException("occurredAt must be at most 24 hours in the past");
-        }
-
-    }
-
-    public AlertEvent accept(AlertRequest request, String source) {
+    public AlertEvent create(AlertRequest request, String source) {
         Instant receivedAt = clock.instant();
         checkOccurredAt(request.occurredAt(), receivedAt);
         checkLabels(request.labels());
@@ -65,6 +56,16 @@ class AlertService {
             request.occurredAt(),
             receivedAt);
         
+    }
+
+    private void checkOccurredAt(Instant occurredAt, Instant now){
+        if(occurredAt.isAfter(now.plus(MAX_FUTURE))){
+            throw new BadRequestException("occurredAt must be at most 1 minute in the future");
+        }
+        if (occurredAt.isBefore(now.minus(MAX_PAST))) {
+            throw new BadRequestException("occurredAt must be at most 24 hours in the past");
+        }
+
     }
 
     private void checkLabels(Map<String, String> labels) {

@@ -11,12 +11,12 @@ import java.time.ZoneOffset;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
-class AlertServiceTest {
+class AlertEventFactoryTest {
 
     private static final Instant NOW = Instant.parse("2026-12-10T16:40:12Z");
 
     private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
-    private final AlertService service = new AlertService(clock);
+    private final AlertEventFactory service = new AlertEventFactory(clock);
 
     private AlertRequest request(Instant occurredAt, Map<String, String> labels) {
         return new AlertRequest("DbConnectionTimeout", "CRITICAL", "message", labels, occurredAt);
@@ -26,7 +26,7 @@ class AlertServiceTest {
     void rejectsAlertTwoMinutesInTheFuture() {
         AlertRequest request = request(NOW.plus(Duration.ofMinutes(2)), Map.of("env", "prod"));
 
-        assertThatThrownBy(() -> service.accept(request, "payments"))
+        assertThatThrownBy(() -> service.create(request, "payments"))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("future");
     }
@@ -35,7 +35,7 @@ class AlertServiceTest {
     void acceptsAlertTwentyThreeHoursInThePast() {
         AlertRequest request = request(NOW.minus(Duration.ofHours(23)), Map.of("env", "prod"));
 
-        AlertEvent event = service.accept(request, "payments");
+        AlertEvent event = service.create(request, "payments");
 
         assertThat(event.occurredAt()).isEqualTo(NOW.minus(Duration.ofHours(23)));
     }
@@ -44,15 +44,15 @@ class AlertServiceTest {
     void rejectsAlertWithMissingEnv() {
         AlertRequest request = request(NOW, Map.of("region", "ap-south-1"));
 
-        assertThatThrownBy(() -> service.accept(request, "payments"))
+        assertThatThrownBy(() -> service.create(request, "payments"))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("env");
     }
 
     @Test
     void sameFingerprintForProdAndLowercaseProd() {
-        AlertEvent upper = service.accept(request(NOW, Map.of("env", "Prod")), "payments");
-        AlertEvent lower = service.accept(request(NOW, Map.of("env", "prod")), "payments");
+        AlertEvent upper = service.create(request(NOW, Map.of("env", "Prod")), "payments");
+        AlertEvent lower = service.create(request(NOW, Map.of("env", "prod")), "payments");
 
         assertThat(upper.fingerprint()).isEqualTo(lower.fingerprint());
         assertThat(upper.labels().get("env")).isEqualTo("prod");
@@ -60,9 +60,9 @@ class AlertServiceTest {
 
     @Test
     void sameFingerprintWhenAlertNameHasSurroundingSpaces() {
-        AlertEvent padded = service.accept(
+        AlertEvent padded = service.create(
                 new AlertRequest("  DbTimeout ", "CRITICAL", "m", Map.of("env", "prod"), NOW), "payments");
-        AlertEvent clean = service.accept(
+        AlertEvent clean = service.create(
                 new AlertRequest("DbTimeout", "CRITICAL", "m", Map.of("env", "prod"), NOW), "payments");
 
         assertThat(padded.fingerprint()).isEqualTo(clean.fingerprint());
@@ -73,7 +73,7 @@ class AlertServiceTest {
     void acceptsAlertExactlyOneMinuteInTheFuture() {
         AlertRequest request = request(NOW.plus(Duration.ofMinutes(1)), Map.of("env", "prod"));
 
-        AlertEvent event = service.accept(request, "payments");
+        AlertEvent event = service.create(request, "payments");
 
         assertThat(event.occurredAt()).isEqualTo(NOW.plus(Duration.ofMinutes(1)));
     }
@@ -82,7 +82,7 @@ class AlertServiceTest {
     void rejectsAlertTwentyFiveHoursInThePast() {
         AlertRequest request = request(NOW.minus(Duration.ofHours(25)), Map.of("env", "prod"));
 
-        assertThatThrownBy(() -> service.accept(request, "payments"))
+        assertThatThrownBy(() -> service.create(request, "payments"))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("past");
     }
@@ -91,7 +91,7 @@ class AlertServiceTest {
     void rejectsAlertOneMinuteAndOneSecondInTheFuture() {
         AlertRequest request = request(NOW.plus(Duration.ofMinutes(1)).plusSeconds(1), Map.of("env", "prod"));
 
-        assertThatThrownBy(() -> service.accept(request, "payments"))
+        assertThatThrownBy(() -> service.create(request, "payments"))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("future");
     }
@@ -100,7 +100,7 @@ class AlertServiceTest {
     void acceptsAlertExactlyTwentyFourHoursInThePast() {
         AlertRequest request = request(NOW.minus(Duration.ofHours(24)), Map.of("env", "prod"));
 
-        AlertEvent event = service.accept(request, "payments");
+        AlertEvent event = service.create(request, "payments");
 
         assertThat(event.occurredAt()).isEqualTo(NOW.minus(Duration.ofHours(24)));
     }
@@ -111,7 +111,7 @@ class AlertServiceTest {
         AlertRequest request = new AlertRequest(
                 "DbConnectionTimeout", "CRITICAL", longMessage, Map.of("env", "prod"), NOW);
 
-        AlertEvent event = service.accept(request, "payments");
+        AlertEvent event = service.create(request, "payments");
 
         assertThat(event.message()).hasSize(1_000);
         assertThat(event.message()).endsWith("…[truncated]");
@@ -122,8 +122,8 @@ class AlertServiceTest {
         AlertRequest first = new AlertRequest("c", "CRITICAL", "m", Map.of("env", "prod"), NOW);
         AlertRequest second = new AlertRequest("bc", "CRITICAL", "m", Map.of("env", "prod"), NOW);
 
-        AlertEvent a = service.accept(first, "ab");
-        AlertEvent b = service.accept(second, "a");
+        AlertEvent a = service.create(first, "ab");
+        AlertEvent b = service.create(second, "a");
 
         assertThat(a.fingerprint()).isNotEqualTo(b.fingerprint());
     }
@@ -132,7 +132,7 @@ class AlertServiceTest {
     void setsReceivedAtFromTheClock() {
         AlertRequest request = request(NOW.minus(Duration.ofHours(1)), Map.of("env", "prod"));
 
-        AlertEvent event = service.accept(request, "payments");
+        AlertEvent event = service.create(request, "payments");
 
         assertThat(event.receivedAt()).isEqualTo(NOW);
     }
