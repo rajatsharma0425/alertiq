@@ -14,6 +14,8 @@ public class TestcontainersConfiguration {
 	@Bean
 	@ServiceConnection
 	KafkaContainer kafkaContainer() {
+		// compose.yaml runs apache/kafka:4.3.1 (JVM build). Tests use the kafka-native build of the
+		// same version because it starts faster; the Kafka version itself stays identical.
 		return new KafkaContainer(DockerImageName.parse("apache/kafka-native:4.3.1"));
 	}
 

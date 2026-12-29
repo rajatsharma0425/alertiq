@@ -1,16 +1,19 @@
 package io.github.rajatsharma0425.alertiq.ingestion;
 
-import io.github.rajatsharma0425.alertiq.common.KafkaTopics;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Predicate;
+
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
+import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.serialization.StringDeserializer;
+
+import io.github.rajatsharma0425.alertiq.common.KafkaTopics;
 
 class AlertsRawReader implements AutoCloseable {
 
@@ -24,7 +27,11 @@ class AlertsRawReader implements AutoCloseable {
                 ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, "false",
                 ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class,
                 ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class));
-        consumer.subscribe(List.of(KafkaTopics.ALERTS_RAW));
+        List<TopicPartition> partitions = consumer.partitionsFor(KafkaTopics.ALERTS_RAW).stream()
+                .map(info -> new TopicPartition(info.topic(), info.partition()))
+                .toList();
+        consumer.assign(partitions);
+        consumer.seekToBeginning(partitions);
     }
 
     Optional<ConsumerRecord<String, String>> await(
