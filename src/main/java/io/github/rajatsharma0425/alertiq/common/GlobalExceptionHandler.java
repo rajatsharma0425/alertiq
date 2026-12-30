@@ -1,6 +1,6 @@
 package io.github.rajatsharma0425.alertiq.common;
 
-import java.net.http.HttpHeaders;
+import org.springframework.http.HttpHeaders;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
