@@ -40,3 +40,6 @@ alertiq:
             replicas: 1
     ingestion:
         dedup-ttl: PT5M
+        rate-limit:
+            capacity: 600
+            refill-per-second: 300

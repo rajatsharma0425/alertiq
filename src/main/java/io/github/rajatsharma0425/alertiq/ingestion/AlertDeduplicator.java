@@ -4,8 +4,6 @@ import java.time.Duration;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.UUID;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicLong;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -20,13 +18,12 @@ import io.github.rajatsharma0425.alertiq.common.AlertEvent;
 class AlertDeduplicator {
 
     private static final Logger log = LoggerFactory.getLogger(AlertDeduplicator.class);
-    private static final long LOG_INTERVAL_NANOS = TimeUnit.SECONDS.toNanos(30);
-
-    private final AtomicLong lastWarnAt = new AtomicLong(System.nanoTime() - LOG_INTERVAL_NANOS);
-    private final AtomicLong suppressed = new AtomicLong();
 
     private final StringRedisTemplate redis;
     private final Duration ttl;
+
+    private final ThrottledLogger claimWarnings = new ThrottledLogger(log, Duration.ofSeconds(30));
+    private final ThrottledLogger releaseWarnings = new ThrottledLogger(log, Duration.ofSeconds(30));
 
     AlertDeduplicator(StringRedisTemplate redis,
                       @Value("${alertiq.ingestion.dedup-ttl:PT5M}") Duration ttl) {
@@ -50,7 +47,7 @@ class AlertDeduplicator {
             }
             return Optional.of(UUID.fromString(existing));
         } catch (DataAccessException e) {
-            warnRedisUnavailable("skipping dedup", event.alertId(), e);
+            claimWarnings.warn("Redis unavailable, skipping dedup", e);
             return Optional.empty();       // fail open: never lose an alert because Redis is down
         }
     }
@@ -60,8 +57,8 @@ class AlertDeduplicator {
         try {
             redis.delete(dedupKey(event));
         } catch (DataAccessException e) {
-            warnRedisUnavailable("could not release dedup key", event.alertId(), e);
-        }
+        releaseWarnings.warn("Redis unavailable, could not release dedup key", e);
+    }
     }
 
     static String dedupKey(AlertEvent event) {
@@ -76,15 +73,5 @@ class AlertDeduplicator {
         return "dedup:" + Hashing.sha256Hex(input.toString());
     }
 
-    private void warnRedisUnavailable(String action, UUID alertId, DataAccessException e) {
-        long now = System.nanoTime();
-        long last = lastWarnAt.get();
-        if (now - last >= LOG_INTERVAL_NANOS && lastWarnAt.compareAndSet(last, now)) {
-            long skipped = suppressed.getAndSet(0);
-            log.warn("Redis unavailable, {} (alertId={}; {} similar warnings suppressed)",
-                    action, alertId, skipped, e);
-        } else {
-            suppressed.incrementAndGet();
-        }
-    }
+  
 }
