@@ -10,8 +10,7 @@
  *   <li>Rate-limits each source separately with a token bucket, returning
  *       429 Too Many Requests when the bucket is empty. Bucket state is kept in Redis
  *       so all AlertIQ instances share one count per source.</li>
- *   <li>Rejects client retries using a dedup key, a hash of (source, fingerprint,
- *       time bucket), stored in Redis with SET NX and a TTL so keys expire. This only
+ *   <li>Rejects client retries using a dedup key, a hash of (source plus the whole normalized alert), stored in Redis with SET NX and a TTL so keys expire. This only
  *       catches client retries; Kafka redeliveries are handled in {@code correlation}.</li>
  *   <li>Publishes accepted alerts to the Kafka topic {@code alerts.raw}, which
  *       {@code correlation} consumes to group alerts into incidents.</li>

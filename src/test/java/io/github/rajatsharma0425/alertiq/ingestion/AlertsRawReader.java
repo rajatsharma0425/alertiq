@@ -1,6 +1,7 @@
 package io.github.rajatsharma0425.alertiq.ingestion;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -45,6 +46,20 @@ class AlertsRawReader implements AutoCloseable {
             }
         }
         return Optional.empty();
+    }
+
+    List<ConsumerRecord<String, String>> collect(
+            Predicate<ConsumerRecord<String, String>> match, Duration window) {
+        List<ConsumerRecord<String, String>> found = new ArrayList<>();
+        long deadline = System.nanoTime() + window.toNanos();
+        while (System.nanoTime() < deadline) {
+            for (ConsumerRecord<String, String> record : consumer.poll(Duration.ofMillis(200))) {
+                if (match.test(record)) {
+                    found.add(record);
+                }
+            }
+        }
+        return found;
     }
 
     @Override

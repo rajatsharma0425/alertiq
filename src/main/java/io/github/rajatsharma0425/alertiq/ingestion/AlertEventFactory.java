@@ -1,19 +1,17 @@
 package io.github.rajatsharma0425.alertiq.ingestion;
 
-import io.github.rajatsharma0425.alertiq.common.AlertEvent;
-import io.github.rajatsharma0425.alertiq.common.BadRequestException;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
-import java.util.HexFormat;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+
 import org.springframework.stereotype.Component;
+
+import io.github.rajatsharma0425.alertiq.common.AlertEvent;
+import io.github.rajatsharma0425.alertiq.common.BadRequestException;
 
 
 @Component
@@ -83,21 +81,13 @@ class AlertEventFactory {
                 + TRUNCATION_MARKER;
     }
 
-    private static String fingerprint(String source, String alertName, String env){
-        String input = lengthPrefixed(source) + lengthPrefixed(alertName) + lengthPrefixed(env);
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            byte[] hash = digest.digest(input.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(hash);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 is not available", e);
-        }
+    private static String fingerprint(String source, String alertName, String env) {
+        return Hashing.sha256Hex(
+                Hashing.lengthPrefixed(source)
+                + Hashing.lengthPrefixed(alertName)
+                + Hashing.lengthPrefixed(env));
     }
 
-    private static String lengthPrefixed(String value) {
-        return value.length() + ":" + value;
-        
-    }
 }
     
 

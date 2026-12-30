@@ -14,6 +14,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.web.servlet.MockMvc;
@@ -33,6 +34,9 @@ class AlertIngestionKafkaDownIntegrationTest {
 
     @Autowired
     KafkaContainer kafka;
+
+    @Autowired
+    StringRedisTemplate redis;
 
     @Test
     void returns503QuicklyWhenKafkaIsDown() throws Exception {
@@ -58,5 +62,6 @@ class AlertIngestionKafkaDownIntegrationTest {
                 .andExpect(jsonPath("$.detail").value("Alert could not be accepted right now, please retry"));
 
         assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(10));
+        assertThat(redis.keys("dedup:*")).isEmpty();
     }
 }

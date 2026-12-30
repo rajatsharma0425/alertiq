@@ -1,6 +1,8 @@
 package io.github.rajatsharma0425.alertiq.ingestion;
 
 import io.github.rajatsharma0425.alertiq.common.AlertEvent;
+
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 
@@ -8,19 +10,29 @@ import org.springframework.stereotype.Service;
 class IngestionService {
     
     private final AlertEventFactory alertEventFactory;
+    private final AlertDeduplicator alertDeduplicator;
     private final AlertPublisher alertPublisher;
 
-    IngestionService(AlertEventFactory alertEventFactory, AlertPublisher alertPublisher){
+    IngestionService(AlertEventFactory alertEventFactory,
+                     AlertDeduplicator alertDeduplicator,
+                     AlertPublisher alertPublisher) {
         this.alertEventFactory = alertEventFactory;
+        this.alertDeduplicator = alertDeduplicator;
         this.alertPublisher = alertPublisher;
-
     }
 
     UUID ingest(AlertRequest request, String source) {
         AlertEvent event = alertEventFactory.create(request, source);
-        // I-4: dedup SET NX goes here (return the stored alertId if the key already exists)
-        alertPublisher.publish(event);
-        // I-4: if publish throws, delete the dedup key, then rethrow
+        Optional<UUID> existing = alertDeduplicator.claim(event);
+        if (existing.isPresent()) {
+            return existing.get();
+        }
+        try {
+            alertPublisher.publish(event);
+        } catch (RuntimeException e) {
+            alertDeduplicator.release(event);
+            throw e;
+        }
         return event.alertId();
     }
 }

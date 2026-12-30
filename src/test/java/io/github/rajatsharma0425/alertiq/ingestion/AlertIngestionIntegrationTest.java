@@ -13,6 +13,9 @@ import io.github.rajatsharma0425.alertiq.common.KafkaTopics;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import org.apache.kafka.clients.admin.TopicDescription;
@@ -24,6 +27,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.kafka.core.KafkaAdmin;
 import org.springframework.test.web.servlet.MockMvc;
@@ -42,6 +46,9 @@ class AlertIngestionIntegrationTest {
 
     @Autowired
     KafkaAdmin kafkaAdmin;
+
+    @Autowired
+    StringRedisTemplate redis;
 
     private AlertsRawReader reader;
 
@@ -66,6 +73,18 @@ class AlertIngestionIntegrationTest {
         """.formatted(occurredAt);
     }
 
+    private String alertJson(String message, String host, Instant occurredAt) {
+        return """
+                {
+                "alertName": "DbConnectionTimeout",
+                "severity": "CRITICAL",
+                "message": "%s",
+                "labels": { "env": "prod", "host": "%s" },
+                "occurredAt": "%s"
+                }
+                """.formatted(message, host, occurredAt);
+    }
+
     private String postValidAlert(Instant occurredAt) throws Exception {
         String response = mockMvc.perform(post("/api/v1/alerts")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -79,6 +98,18 @@ class AlertIngestionIntegrationTest {
         
         return JsonPath.read(response, "$.alertId");
 
+    }
+
+    private String postAlert(String body) throws Exception {
+        String response = mockMvc.perform(post("/api/v1/alerts")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("X-Source", "payment-service")
+                        .content(body))
+                .andExpect(status().isAccepted())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        return JsonPath.read(response, "$.alertId");
     }
 
     @Test
@@ -185,5 +216,60 @@ class AlertIngestionIntegrationTest {
         assertThat(topic.partitions()).hasSize(24);
         assertThat(topic.partitions().get(0).replicas()).hasSize(1);
     }
+
+    @Test
+    void retryOfTheSameAlertReturnsTheSameAlertIdAndPublishesOnce() throws Exception {
+        String message = "retry-" + UUID.randomUUID();
+        String body = alertJson(message, "pay-1", Instant.now());
+
+        String first = postAlert(body);
+        String second = postAlert(body);
+
+        assertThat(second).isEqualTo(first);
+        assertThat(reader.collect(r -> r.value().contains(message), Duration.ofSeconds(3))).hasSize(1);
+    }
+
+    @Test
+    void tenHostsReportingTheSameOutageAreTenSeparateAlerts() throws Exception {
+        String message = "outage-" + UUID.randomUUID();
+        Instant occurredAt = Instant.now();
+
+        Set<String> alertIds = new HashSet<>();
+        for (int i = 1; i <= 10; i++) {
+            alertIds.add(postAlert(alertJson(message, "pay-host-" + i, occurredAt)));
+        }
+
+        assertThat(alertIds).hasSize(10);
+        List<ConsumerRecord<String, String>> records =
+                reader.collect(r -> r.value().contains(message), Duration.ofSeconds(3));
+        assertThat(records).hasSize(10);
+        assertThat(records.stream().map(ConsumerRecord::key).distinct()).hasSize(1);
+    }
+
+    @Test
+    void dedupKeysAreStoredWithAnExpiry() throws Exception {
+        postAlert(alertJson("ttl-" + UUID.randomUUID(), "pay-1", Instant.now()));
+
+        Set<String> keys = redis.keys("dedup:*");
+
+        assertThat(keys).isNotEmpty();
+        assertThat(keys).allSatisfy(key -> assertThat(redis.getExpire(key)).isPositive());
+    }
+
+    @Test
+    void dedupKeyIsStoredWithTheConfiguredTtl() throws Exception {
+        Set<String> before = redis.keys("dedup:*");
+
+        postAlert(alertJson("ttl-" + UUID.randomUUID(), "pay-1", Instant.now()));
+
+        Set<String> created = new HashSet<>(redis.keys("dedup:*"));
+        created.removeAll(before);
+
+        assertThat(created).hasSize(1);
+        String key = created.iterator().next();
+        assertThat(redis.getExpire(key)).isBetween(290L, 300L);
+    }
+
+    
     
 }
