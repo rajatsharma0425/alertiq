@@ -11,6 +11,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import java.time.Instant;
 
 import io.github.rajatsharma0425.alertiq.common.ServiceUnavailableException;
+
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -26,6 +28,14 @@ class AlertControllerUnavailableTest {
 
     @MockitoBean
     IngestionService ingestionService;
+
+    @MockitoBean
+    RateLimiter rateLimiter;
+
+    @BeforeEach
+    void allowRequests() {
+        when(rateLimiter.tryAcquire(anyString())).thenReturn(RateLimitDecision.ALLOWED);
+    }
 
     @Test
     void returns503WhenAlertCannotBePublished() throws Exception {
